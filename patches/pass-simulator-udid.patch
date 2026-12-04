@@ -1,0 +1,93 @@
+diff --git a/src/Microsoft.DotNet.XHarness.iOS.Shared/CrashSnapshotReporter.cs b/src/Microsoft.DotNet.XHarness.iOS.Shared/CrashSnapshotReporter.cs
+index 2643e68..7e34461 100644
+--- a/src/Microsoft.DotNet.XHarness.iOS.Shared/CrashSnapshotReporter.cs
++++ b/src/Microsoft.DotNet.XHarness.iOS.Shared/CrashSnapshotReporter.cs
+@@ -31,6 +31,7 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
+     private readonly ILogs _logs;
+     private readonly bool _isDevice;
+     private readonly string _deviceName;
++    private readonly string _simulatorUdid;
+     private readonly AppBundleInformation _appInformation;
+     private readonly Func<string> _tempFileProvider;
+     private readonly string _symbolicateCrashPath;
+@@ -45,13 +46,15 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
+         bool isDevice,
+         string deviceName,
+         AppBundleInformation appInformation,
+-        Func<string> tempFileProvider = null)
++        Func<string> tempFileProvider = null,
++        string simulatorUdid = null)
+     {
+         _processManager = processManager ?? throw new ArgumentNullException(nameof(processManager));
+         _log = log ?? throw new ArgumentNullException(nameof(log));
+         _logs = logs ?? throw new ArgumentNullException(nameof(logs));
+         _isDevice = isDevice;
+         _deviceName = deviceName;
++        _simulatorUdid = simulatorUdid;
+         _appInformation = appInformation ?? throw new ArgumentNullException(nameof(appInformation));
+         _tempFileProvider = tempFileProvider ?? Path.GetTempFileName;
+ 
+@@ -214,6 +217,8 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
+             string bugType = null;
+             string timestamp = null;
+             int? processId = null;
++            string processPath = null;
++            string coalitionName = null;
+ 
+             if (!string.IsNullOrWhiteSpace(headerLine) &&
+                 headerLine.StartsWith("{", StringComparison.Ordinal))
+@@ -238,6 +243,8 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
+                         bugType ??= GetString(root, "bug_type");
+                         timestamp ??= GetString(root, "captureTime");
+                         processId = GetInt32(root, "pid");
++                        processPath = GetString(root, "procPath");
++                        coalitionName = GetString(root, "coalitionName");
+                         bundleId ??= GetNestedString(root, "bundleInfo", "CFBundleIdentifier");
+                     }
+                     catch (JsonException e)
+@@ -273,6 +280,12 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
+                 }
+             }
+ 
++            if (BelongsToAnotherSimulator(processPath, coalitionName))
++            {
++                _log.WriteLine("Ignoring crash report {0}: it belongs to another simulator", name);
++                return (null, 0);
++            }
++
+             string expectedProcessName = _appInformation.BundleExecutable ?? _appInformation.AppName;
+             bool bundleMatches = string.Equals(bundleId, _appInformation.BundleIdentifier, StringComparison.Ordinal);
+             bool processMatches =
+@@ -324,6 +337,32 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
+         }
+     }
+ 
++    private bool BelongsToAnotherSimulator(string processPath, string coalitionName)
++    {
++        if (_isDevice || string.IsNullOrEmpty(_simulatorUdid))
++        {
++            return false;
++        }
++
++        const string coalitionPrefix = "com.apple.CoreSimulator.SimDevice.";
++        if (coalitionName is not null && coalitionName.StartsWith(coalitionPrefix, StringComparison.Ordinal))
++        {
++            return !string.Equals(coalitionName.Substring(coalitionPrefix.Length), _simulatorUdid, StringComparison.OrdinalIgnoreCase);
++        }
++
++        const string devicesSegment = "/CoreSimulator/Devices/";
++        int start = processPath is null ? -1 : processPath.IndexOf(devicesSegment, StringComparison.Ordinal);
++        if (start < 0)
++        {
++            return false;
++        }
++
++        string rest = processPath.Substring(start + devicesSegment.Length);
++        int end = rest.IndexOf('/');
++        string udid = end < 0 ? rest : rest.Substring(0, end);
++        return !string.Equals(udid, _simulatorUdid, StringComparison.OrdinalIgnoreCase);
++    }
++
+     private static string GetString(JsonElement element, string propertyName)
+         => element.TryGetProperty(propertyName, out JsonElement property) && property.ValueKind == JsonValueKind.String
+             ? property.GetString()
