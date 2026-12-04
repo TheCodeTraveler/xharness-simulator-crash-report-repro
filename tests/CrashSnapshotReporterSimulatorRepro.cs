@@ -128,7 +128,7 @@ public class CrashSnapshotReporterSimulatorRepro
     // Mirrors the real .ips layout: a JSON header line, then a JSON payload that names the simulator in procPath and coalitionName.
     static void WriteSimulatorReport(string path, string simulatorUdid, int pid, bool includeBundleId)
     {
-        // Without bundleID (and no bundleInfo in the payload) only the process name can match, as in the real run whose verdict flipped.
+        // Without bundleID (and no bundleInfo in the payload) only the process name can match, as in the real run on C5889716.
         var header = includeBundleId
             ? JsonSerializer.Serialize(new { app_name = appName, bundleID = appBundleId, bug_type = "309", timestamp = "2026-12-01 00:00:00.00 +0000" })
             : JsonSerializer.Serialize(new { app_name = appName, name = appName, bug_type = "309", timestamp = "2026-12-01 00:00:00.00 +0000" });
