@@ -2,7 +2,7 @@
 
 On a host that runs more than one iOS simulator, `CrashSnapshotReporter` (dotnet/xharness) scans the host-wide `~/Library/Logs/DiagnosticReports` and matches a new report to the app by bundle id or process name only. A crash of the same app on another simulator is reported as this run's crash (`matchedReport`). The reporter also copies that `.ips` into this run's logs ([`CrashSnapshotReporter.cs` L127](https://github.com/dotnet/xharness/blob/3aef03a84ca48d693e99157858c6d5d1f0b9ee57/src/Microsoft.DotNet.XHarness.iOS.Shared/CrashSnapshotReporter.cs#L127), recorded as `copiedReports`).
 
-Upstream issue: (to be filed)
+Upstream issue: [dotnet/xharness#1835](https://github.com/dotnet/xharness/issues/1835)
 CI: [run 47399328324](https://github.com/TheCodeTraveler/xharness-simulator-crash-report-repro/actions/runs/47399328324) (green only when all three cases hold)
 
 ## Repro
