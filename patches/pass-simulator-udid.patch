@@ -1,5 +1,5 @@
 diff --git a/src/Microsoft.DotNet.XHarness.iOS.Shared/CrashSnapshotReporter.cs b/src/Microsoft.DotNet.XHarness.iOS.Shared/CrashSnapshotReporter.cs
-index 2643e68..7e34461 100644
+index 2643e68..97d2d9e 100644
 --- a/src/Microsoft.DotNet.XHarness.iOS.Shared/CrashSnapshotReporter.cs
 +++ b/src/Microsoft.DotNet.XHarness.iOS.Shared/CrashSnapshotReporter.cs
 @@ -31,6 +31,7 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
@@ -45,8 +45,8 @@ index 2643e68..7e34461 100644
                          bundleId ??= GetNestedString(root, "bundleInfo", "CFBundleIdentifier");
                      }
                      catch (JsonException e)
-@@ -273,6 +280,12 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
-                 }
+@@ -283,6 +290,12 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
+                 return (null, 0);
              }
  
 +            if (BelongsToAnotherSimulator(processPath, coalitionName))
@@ -55,9 +55,9 @@ index 2643e68..7e34461 100644
 +                return (null, 0);
 +            }
 +
-             string expectedProcessName = _appInformation.BundleExecutable ?? _appInformation.AppName;
-             bool bundleMatches = string.Equals(bundleId, _appInformation.BundleIdentifier, StringComparison.Ordinal);
-             bool processMatches =
+             int score;
+             string matchReason;
+             if (bundleMatches)
 @@ -324,6 +337,32 @@ public class CrashSnapshotReporter : ICrashSnapshotReporter
          }
      }

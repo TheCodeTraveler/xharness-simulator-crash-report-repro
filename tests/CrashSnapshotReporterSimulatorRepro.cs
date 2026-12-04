@@ -30,9 +30,15 @@ public class CrashSnapshotReporterSimulatorRepro
     public Task CrashOfTheRunsOwnApp() => RunScenarioAsync("own-report", ownSimulatorUdid, ownAppPid);
 
     [Fact]
+    public Task CrashOfSameAppOnAnotherSimulatorWithoutBundleId() => RunScenarioAsync("foreign-report-no-bundle-id", otherSimulatorUdid, otherAppPid, includeBundleId: false);
+
+    [Fact]
+    public Task CrashOfTheRunsOwnAppWithoutBundleId() => RunScenarioAsync("own-report-no-bundle-id", ownSimulatorUdid, ownAppPid, includeBundleId: false);
+
+    [Fact]
     public Task NoCrash() => RunScenarioAsync("no-report", reportSimulatorUdid: null, reportPid: 0);
 
-    static async Task RunScenarioAsync(string scenario, string reportSimulatorUdid, int reportPid)
+    static async Task RunScenarioAsync(string scenario, string reportSimulatorUdid, int reportPid, bool includeBundleId = true)
     {
         var resultsDirectory = Environment.GetEnvironmentVariable("REPRO_RESULTS_DIR")
             ?? throw new InvalidOperationException("REPRO_RESULTS_DIR is not set");
@@ -53,11 +59,16 @@ public class CrashSnapshotReporterSimulatorRepro
             var processManager = new Mock<IMlaunchProcessManager>();
             processManager.SetupGet(x => x.XcodeRoot).Returns(xcodeRoot);
 
+            var copiedReports = new System.Collections.Generic.List<string>();
             var logs = new Mock<ILogs>();
             logs.Setup(x => x.Create(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool?>()))
                 .Returns(() => Mock.Of<IFileBackedLog>());
             logs.Setup(x => x.AddFile(It.IsAny<string>(), It.IsAny<string>()))
-                .Returns((string path, string _) => Mock.Of<IFileBackedLog>(log => log.FullPath == path));
+                .Returns((string path, string _) =>
+                {
+                    copiedReports.Add(Path.GetFileName(path));
+                    return Mock.Of<IFileBackedLog>(log => log.FullPath == path);
+                });
 
             var reporter = CreateReporter(processManager.Object, logs.Object);
 
@@ -67,7 +78,7 @@ public class CrashSnapshotReporterSimulatorRepro
             if (reportSimulatorUdid is not null)
             {
                 reportName = $"{appName}-2026-12-01-0000{reportPid}.ips";
-                WriteSimulatorReport(Path.Combine(reportsDirectory, reportName), reportSimulatorUdid, reportPid);
+                WriteSimulatorReport(Path.Combine(reportsDirectory, reportName), reportSimulatorUdid, reportPid, includeBundleId);
             }
 
             await reporter.EndCaptureAsync(TimeSpan.FromSeconds(2));
@@ -85,6 +96,7 @@ public class CrashSnapshotReporterSimulatorRepro
                 matchedReport = matched?.Name,
                 matchedProcessId = matched?.ProcessId,
                 matchReason = matched?.MatchReason,
+                copiedReports,
             }));
         }
         finally
@@ -114,9 +126,12 @@ public class CrashSnapshotReporterSimulatorRepro
     }
 
     // Mirrors the real .ips layout: a JSON header line, then a JSON payload that names the simulator in procPath and coalitionName.
-    static void WriteSimulatorReport(string path, string simulatorUdid, int pid)
+    static void WriteSimulatorReport(string path, string simulatorUdid, int pid, bool includeBundleId)
     {
-        var header = JsonSerializer.Serialize(new { app_name = appName, bundleID = appBundleId, bug_type = "309", timestamp = "2026-12-01 00:00:00.00 +0000" });
+        // Without bundleID (and no bundleInfo in the payload) only the process name can match, as in the real run whose verdict flipped.
+        var header = includeBundleId
+            ? JsonSerializer.Serialize(new { app_name = appName, bundleID = appBundleId, bug_type = "309", timestamp = "2026-12-01 00:00:00.00 +0000" })
+            : JsonSerializer.Serialize(new { app_name = appName, name = appName, bug_type = "309", timestamp = "2026-12-01 00:00:00.00 +0000" });
         var body = JsonSerializer.Serialize(new
         {
             pid,

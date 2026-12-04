@@ -38,19 +38,29 @@ jobs:
                 run: ./scripts/run-xunit.sh patched "$RUNNER_TEMP/xharness-patched" "$GITHUB_WORKSPACE/results" "$GITHUB_WORKSPACE/patches/pass-simulator-udid.patch"
 
             -   name: Assert bug leg shows the bug
+                id: bug
                 run: python3 scripts/assert-leg.py bug results
 
             -   name: Assert control leg is clean
+                id: control
+                if: ${{ !cancelled() }}
                 run: python3 scripts/assert-leg.py control results
 
             -   name: Assert fix leg resolves the bug
+                id: fix
+                if: ${{ !cancelled() }}
                 run: python3 scripts/assert-leg.py fix results
 
-            -   name: Assert overall result in summary
-                if: always()
+            -   name: Write overall result
+                if: ${{ !cancelled() }}
+                env:
+                    BUG: ${{ steps.bug.outcome }}
+                    CONTROL: ${{ steps.control.outcome }}
+                    FIX: ${{ steps.fix.outcome }}
                 run: |
-                    echo "" >> "$GITHUB_STEP_SUMMARY"
-                    echo "Green only when the bug leg shows the bug AND the control and fix legs are clean." >> "$GITHUB_STEP_SUMMARY"
+                    if [ "$BUG" = success ] && [ "$CONTROL" = success ] && [ "$FIX" = success ]; then overall=PASS; else overall=FAIL; fi
+                    printf '\nOverall: **%s** (bug=%s, control=%s, fix=%s). Green only when the bug leg shows the bug AND the control and fix legs are clean.\n' "$overall" "$BUG" "$CONTROL" "$FIX" >> "$GITHUB_STEP_SUMMARY"
+                    [ "$overall" = PASS ]
 
             -   name: Upload results
                 if: always()

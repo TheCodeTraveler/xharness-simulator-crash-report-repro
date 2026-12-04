@@ -6,28 +6,61 @@ import sys
 
 OWN_PID = 200
 
-# leg: list of (variant, scenario, expectation, predicate on the result)
+def bug_case(reason):
+    return lambda r: (r["matchedReport"] is not None and r["matchedProcessId"] == r["reportPid"] != OWN_PID
+                      and r["matchReason"] == reason and len(r["copiedReports"]) == 1)
+
+
+def own_case(reason):
+    return lambda r: r["matchedReport"] is not None and r["matchedProcessId"] == OWN_PID and r["matchReason"] == reason
+
+
+def foreign_ignored(r):
+    return r["matchedReport"] is None and r["reportsCreatedDuringRun"] == 1 and len(r["copiedReports"]) == 1
+
+
+def no_report(r):
+    return r["matchedReport"] is None and r["reportsCreatedDuringRun"] == 0 and not r["copiedReports"]
+
+
+BUNDLE, NAME = "bundle identifier", "process name"
+
 LEGS = {
     "bug": [
         ("unpatched", "foreign-report",
-         "unmodified xharness: a same-name crash report from ANOTHER simulator (pid 300) is matched as this run's crash",
-         lambda r: r["matchedReport"] is not None and r["matchedProcessId"] == r["reportPid"] != OWN_PID),
+         "unmodified xharness: a crash report from ANOTHER simulator (pid 300), matched by bundle identifier, is matched as this run's crash",
+         bug_case(BUNDLE)),
+        ("unpatched", "foreign-report-no-bundle-id",
+         "unmodified xharness: same, but the report has no bundle id, so it is matched by process name (the real-world case)",
+         bug_case(NAME)),
     ],
     "control": [
         ("unpatched", "no-report",
          "unmodified xharness, no crash report: nothing is matched",
-         lambda r: r["matchedReport"] is None and r["reportsCreatedDuringRun"] == 0),
+         no_report),
         ("unpatched", "own-report",
-         "unmodified xharness, crash report of this run's own simulator (pid 200): matched",
-         lambda r: r["matchedReport"] is not None and r["matchedProcessId"] == OWN_PID),
+         "unmodified xharness, own simulator's report (pid 200), bundle identifier: matched",
+         own_case(BUNDLE)),
+        ("unpatched", "own-report-no-bundle-id",
+         "unmodified xharness, own simulator's report (pid 200), process name: matched",
+         own_case(NAME)),
     ],
     "fix": [
+        ("patched", "no-report",
+         "patched xharness, no crash report: nothing is matched",
+         no_report),
         ("patched", "foreign-report",
-         "patched xharness, same foreign report as bug: ignored",
-         lambda r: r["matchedReport"] is None and r["reportsCreatedDuringRun"] == 1),
+         "patched xharness, foreign report with bundle id: not matched (still copied)",
+         foreign_ignored),
+        ("patched", "foreign-report-no-bundle-id",
+         "patched xharness, foreign report without bundle id: not matched (still copied)",
+         foreign_ignored),
         ("patched", "own-report",
-         "patched xharness, own simulator's report: still matched",
-         lambda r: r["matchedReport"] is not None and r["matchedProcessId"] == OWN_PID),
+         "patched xharness, own report (bundle identifier): still matched",
+         own_case(BUNDLE)),
+        ("patched", "own-report-no-bundle-id",
+         "patched xharness, own report (process name): still matched",
+         own_case(NAME)),
     ],
 }
 
@@ -44,7 +77,7 @@ def main():
             with open(path) as f:
                 r = json.load(f)
             ok = bool(predicate(r))
-            observed = f"matchedReport={r['matchedReport']}, matchedProcessId={r['matchedProcessId']}, reportsCreatedDuringRun={r['reportsCreatedDuringRun']}"
+            observed = f"matchedReport={r['matchedReport']}, matchedProcessId={r['matchedProcessId']}, reportsCreatedDuringRun={r['reportsCreatedDuringRun']}, matchReason={r['matchReason']}, copiedReports={len(r['copiedReports'])}"
         all_ok &= ok
         rows.append(f"| {leg} | {expected} | {observed} | {'PASS' if ok else 'FAIL'} |")
     print("\n".join(rows))
